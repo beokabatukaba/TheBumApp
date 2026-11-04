@@ -14,7 +14,7 @@ from wyoming_client import wyoming_tts
 # Configuration — override via environment variables if needed
 # ---------------------------------------------------------------------------
 
-VOICE_NAME  = os.getenv("PIPER_VOICE", "en_US-PordanJetersonMoM2017-ep595-medium")
+VOICE_NAME  = os.getenv("PIPER_VOICE", "en_US-PordanJetersonMoM2017-stg2-ep986-medium")
 PIPER_HOST  = os.getenv("PIPER_HOST",  "127.0.0.1")
 PIPER_PORT  = int(os.getenv("PIPER_PORT", "10200"))
 

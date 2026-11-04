@@ -22,7 +22,7 @@ from wyoming_client import wyoming_tts, wyoming_stt
 
 PIPER_HOST    = os.getenv("PIPER_HOST",   "127.0.0.1")
 PIPER_PORT    = int(os.getenv("PIPER_PORT",  "10200"))
-PIPER_VOICE   = os.getenv("PIPER_VOICE",  "en_US-PordanJetersonMoM2017-ep595-medium")
+PIPER_VOICE   = os.getenv("PIPER_VOICE", "en_US-PordanJetersonMoM2017-stg2-ep986-medium")
 
 WHISPER_HOST  = os.getenv("WHISPER_HOST", "127.0.0.1")
 WHISPER_PORT  = int(os.getenv("WHISPER_PORT", "10300"))
@@ -30,7 +30,7 @@ WHISPER_LANG  = os.getenv("WHISPER_LANG", "en")  # set to "" to auto-detect
 
 OLLAMA_HOST   = os.getenv("OLLAMA_HOST",  "127.0.0.1")
 OLLAMA_PORT   = int(os.getenv("OLLAMA_PORT", "11434"))
-OLLAMA_MODEL  = os.getenv("OLLAMA_MODEL", "gemma3:12b")
+OLLAMA_MODEL  = os.getenv("OLLAMA_MODEL", "gemma4:e4b")
 
 # Seconds of silence that ends a speaking turn and triggers transcription
 SILENCE_THRESHOLD_S = float(os.getenv("SILENCE_THRESHOLD_S", "1.5"))
