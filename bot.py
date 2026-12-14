@@ -51,7 +51,7 @@ async def reload_extension(filename: str):
 async def watch_extensions():
     async for changes in watchgod.awatch("./extensions/", watcher_cls=watchgod.DefaultWatcher):
         for change in changes:
-            path = change[1].lstrip('./extensions/')
+            path = os.path.relpath(change[1], start="./extensions")
             logging.info(f"Detected change in {path}.")
             try:
                 with open(change[1], "rb") as f:

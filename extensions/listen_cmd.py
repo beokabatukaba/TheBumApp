@@ -35,6 +35,14 @@ OLLAMA_MODEL  = os.getenv("OLLAMA_MODEL", "gemma4:e4b")
 # Seconds of silence that ends a speaking turn and triggers transcription
 SILENCE_THRESHOLD_S = float(os.getenv("SILENCE_THRESHOLD_S", "1.5"))
 
+# Cap on per-user conversation history (system prompt + N most recent
+# user/assistant messages). Prevents unbounded memory growth.
+MAX_HISTORY_MESSAGES = int(os.getenv("MAX_HISTORY_MESSAGES", "40"))
+
+# Timeout for Wyoming STT/TTS calls so a hung server surfaces instead of
+# stalling the pipeline forever.
+WYOMING_TIMEOUT = float(os.getenv("WYOMING_TIMEOUT", "60"))
+
 # Minimum duration of audio (in seconds) before we even attempt STT.
 # At 48000 Hz / stereo / 16-bit, 1 second = 192000 bytes.
 # Clips shorter than this are almost always noise and cause hallucinations.
@@ -344,14 +352,17 @@ class Listen_Commands(commands.Cog):
         try:
             # 1. Transcribe
             try:
-                transcript = await wyoming_stt(
-                    pcm,
-                    host=WHISPER_HOST,
-                    port=WHISPER_PORT,
-                    rate=DISCORD_SAMPLE_RATE,
-                    width=DISCORD_SAMPLE_WIDTH,
-                    channels=DISCORD_CHANNELS,
-                    language=WHISPER_LANG or None,
+                transcript = await asyncio.wait_for(
+                    wyoming_stt(
+                        pcm,
+                        host=WHISPER_HOST,
+                        port=WHISPER_PORT,
+                        rate=DISCORD_SAMPLE_RATE,
+                        width=DISCORD_SAMPLE_WIDTH,
+                        channels=DISCORD_CHANNELS,
+                        language=WHISPER_LANG or None,
+                    ),
+                    timeout=WYOMING_TIMEOUT,
                 )
             except Exception as e:
                 logging.error(f"[listen_cmd] STT failed for {username}: {e}")
@@ -378,6 +389,9 @@ class Listen_Commands(commands.Cog):
                 await _cleanup_and_announce_done()
                 return
             history.append({"role": "assistant", "content": reply})
+            # Cap history: keep the system prompt plus the most recent messages.
+            if len(history) > MAX_HISTORY_MESSAGES + 1:
+                self._histories[uid] = [history[0]] + history[-MAX_HISTORY_MESSAGES:]
             logging.info(f"[listen_cmd] Reply to {username}: {reply!r}")
 
             if self._text_channel:
@@ -385,11 +399,14 @@ class Listen_Commands(commands.Cog):
 
             # 3. Synthesise via Wyoming Piper
             try:
-                wav_out = await wyoming_tts(
-                    reply,
-                    host=PIPER_HOST,
-                    port=PIPER_PORT,
-                    voice=PIPER_VOICE,
+                wav_out = await asyncio.wait_for(
+                    wyoming_tts(
+                        reply,
+                        host=PIPER_HOST,
+                        port=PIPER_PORT,
+                        voice=PIPER_VOICE,
+                    ),
+                    timeout=WYOMING_TIMEOUT,
                 )
             except Exception as e:
                 logging.error(f"[listen_cmd] TTS failed: {e}")

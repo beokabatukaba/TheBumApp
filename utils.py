@@ -44,7 +44,7 @@ def getYee():
     holyReadingLength = random.randint(1,MAX_NUMBER_OF_HOLY_LINES)
     
     # Subtract holyLength from holySize to avoid overflow
-    holyStart  = random.randint(0,holySize-holyReadingLength)
+    holyStart  = random.randint(0, max(0, holySize - holyReadingLength))
     holyStop   = holyStart + holyReadingLength
 
     # Join the list into a single string, inserting empty characters between each element

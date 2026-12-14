@@ -6,8 +6,9 @@ from utils import *
 from resources.constants import *
 
 PARENT_DIRECTORY = os.path.dirname(os.path.abspath(__file__))
-HOLY_SCRIPTURE_TXT = f"{PARENT_DIRECTORY}\\..\\resources\\HolyScripture.txt"
-USER_LEGEND_TXT = f"{PARENT_DIRECTORY}\\..\\resources\\UserLegend.txt"
+RESOURCES_DIR = os.path.join(os.path.dirname(PARENT_DIRECTORY), "resources")
+HOLY_SCRIPTURE_TXT = os.path.join(RESOURCES_DIR, "HolyScripture.txt")
+USER_LEGEND_TXT = os.path.join(RESOURCES_DIR, "UserLegend.txt")
 
 async def setup(bot: commands.Bot) -> None:
     await bot.add_cog(Text_Commands(bot))

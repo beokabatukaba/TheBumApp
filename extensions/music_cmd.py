@@ -111,6 +111,9 @@ class Music_Commands(commands.Cog):
         await ctx.response.send_message("Forgive this humble servant for this sin.", ephemeral=True)
         self.song_queue = []
         self.is_playing = False
+        if self.voice is None or not self.voice.is_connected():
+            await ctx.channel.send("Nothing is playing.")
+            return
         self.voice.stop()
         await ctx.channel.send("Music stopped.")
 

@@ -1,15 +1,15 @@
-discord.py @ git+https://github.com/Rapptz/discord.py.git@master
+discord.py @ git+https://github.com/Rapptz/discord.py.git@108e9abb5264d02056e5106fd89488ee122510f7
 # discord-ext-voice-recv @ git+https://github.com/imayhaveborkedit/discord-ext-voice-recv@main
 # Using until this PR is merged: https://github.com/imayhaveborkedit/discord-ext-voice-recv/pull/54
-discord-ext-voice-recv @ git+https://github.com/rdphillips7/discord-ext-voice-recv@main
-python-dotenv
-youtube_dl
-gtts
-PyNaCl
-# discord-py-interactions
-# tenacity
-watchgod
-replicate
-numpy
-davey
-requests
+discord-ext-voice-recv @ git+https://github.com/rdphillips7/discord-ext-voice-recv@6b9fb95f4b23dbf17f0e32c9f94bef822252794d
+# Versions pinned to the known-good environment on 2026-12-13.
+# The complete transitive freeze is in requirements-frozen-2026-12-13.txt.
+python-dotenv==1.2.2
+youtube-dl==2021.12.17
+gTTS==2.5.4
+PyNaCl==1.5.0
+watchgod==0.8.2
+replicate==1.0.7
+numpy==2.4.3
+davey==0.1.4
+requests==2.32.5
