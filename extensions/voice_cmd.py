@@ -2,6 +2,7 @@ import asyncio
 import io
 import os
 import logging
+from pathlib import Path
 
 import discord
 from discord.ext import commands
@@ -20,12 +21,76 @@ PIPER_HOST  = os.getenv("PIPER_HOST",  "127.0.0.1")
 PIPER_PORT  = int(os.getenv("PIPER_PORT", "10200"))
 TTS_TIMEOUT = float(os.getenv("TTS_TIMEOUT", "30"))
 
+# Directory the Piper container mounts as /data. Only voices found here are
+# offered, so a mistyped argument can never send the server off to download a
+# model or point it at an arbitrary path.
+PIPER_DATA_DIR = os.getenv("PIPER_DATA_DIR", "/home/christotron/project_GLaDOS/piper/data")
+
+VOICE_ARG_HELP = (
+    "Voice to speak with, from the piper data dir "
+    f"(default: {VOICE_NAME})"
+)
+
+
+# ---------------------------------------------------------------------------
+# Voice selection
+# ---------------------------------------------------------------------------
+
+def _available_voices() -> list[tuple[str, float]]:
+    """(voice name, mtime) for every deployable voice, newest first."""
+    try:
+        voices = [
+            (path.name[: -len(".onnx")], path.stat().st_mtime)
+            for path in Path(PIPER_DATA_DIR).glob("*.onnx")
+            if Path(f"{path}.json").exists()
+        ]
+    except OSError:
+        return []
+    # Newest first: a freshly exported epoch is what you usually want to try.
+    return sorted(voices, key=lambda item: item[1], reverse=True)
+
+
+def _resolve_voice(requested: str | None) -> tuple[str | None, str | None]:
+    """Map a Discord-supplied voice argument onto a loadable voice name.
+
+    Returns (voice_name, error). No argument keeps the PIPER_VOICE default.
+    """
+    if not requested or not requested.strip():
+        return VOICE_NAME, None
+
+    wanted = requested.strip()
+    for suffix in (".onnx.json", ".onnx"):
+        if wanted.lower().endswith(suffix):
+            wanted = wanted[: -len(suffix)]
+            break
+
+    names = [name for name, _ in _available_voices()]
+    for name in names:
+        if name.lower() == wanted.lower():
+            return name, None
+
+    listing = ", ".join(f"`{name}`" for name in names[:8]) or "no voices found in the data dir"
+    return None, f"No voice named `{requested.strip()}`. Available: {listing}"
+
+
+async def _voice_autocomplete(
+    interaction: discord.Interaction, current: str
+) -> list[app_commands.Choice[str]]:
+    needle = current.lower().strip()
+    return [
+        app_commands.Choice(name=name, value=name)
+        for name, _ in _available_voices()
+        if needle in name.lower()
+    ][:25]
+
 
 # ---------------------------------------------------------------------------
 # Helper
 # ---------------------------------------------------------------------------
 
-async def _tts_source(interaction: discord.Interaction, text: str) -> discord.FFmpegPCMAudio | None:
+async def _tts_source(
+    interaction: discord.Interaction, text: str, voice: str | None = None
+) -> discord.FFmpegPCMAudio | None:
     """
     Call Wyoming Piper and wrap the returned WAV bytes in an FFmpegPCMAudio
     source ready for Discord playback.
@@ -39,7 +104,7 @@ async def _tts_source(interaction: discord.Interaction, text: str) -> discord.FF
                 text,
                 host=PIPER_HOST,
                 port=PIPER_PORT,
-                voice=VOICE_NAME,
+                voice=voice or VOICE_NAME,
             ),
             timeout=TTS_TIMEOUT,
         )
@@ -130,61 +195,90 @@ class Voice_Commands(commands.Cog):
     # ------------------------------------------------------------------
 
     @app_commands.command(name="sheme", description="A reading from the Holy Text.")
-    async def sheme(self, interaction: discord.Interaction):
-        await interaction.response.send_message("Have mercy on Shem.", ephemeral=True)
+    @app_commands.describe(voice=VOICE_ARG_HELP)
+    @app_commands.autocomplete(voice=_voice_autocomplete)
+    async def sheme(self, interaction: discord.Interaction, voice: str | None = None):
+        selected, error = _resolve_voice(voice)
+        if error:
+            return await interaction.response.send_message(error, ephemeral=True)
+        note = f"\nUsing voice: `{selected}`" if voice else ""
+        await interaction.response.send_message(f"Have mercy on Shem.{note}", ephemeral=True)
         async with interaction.channel.typing():
             text = getShem()
-            source = await _tts_source(interaction, text)
+            source = await _tts_source(interaction, text, selected)
         if source is None:
             return
         await send_chunked_message(interaction.channel, text)
         await self.speak_praise(interaction, source)
 
     @app_commands.command(name="shemme", description="A double reading from the Holy Text.")
-    async def shemme(self, interaction: discord.Interaction):
-        await interaction.response.send_message("Have mercy on Shem.", ephemeral=True)
+    @app_commands.describe(voice=VOICE_ARG_HELP)
+    @app_commands.autocomplete(voice=_voice_autocomplete)
+    async def shemme(self, interaction: discord.Interaction, voice: str | None = None):
+        selected, error = _resolve_voice(voice)
+        if error:
+            return await interaction.response.send_message(error, ephemeral=True)
+        note = f"\nUsing voice: `{selected}`" if voice else ""
+        await interaction.response.send_message(f"Have mercy on Shem.{note}", ephemeral=True)
         async with interaction.channel.typing():
             text = getShemm()
-            source = await _tts_source(interaction, text)
+            source = await _tts_source(interaction, text, selected)
         if source is None:
             return
         await send_chunked_message(interaction.channel, text)
         await self.speak_praise(interaction, source)
 
     @app_commands.command(name="yee_e", description="Hear ye, hear ye.")
-    async def yee_e(self, interaction: discord.Interaction):
+    @app_commands.describe(voice=VOICE_ARG_HELP)
+    @app_commands.autocomplete(voice=_voice_autocomplete)
+    async def yee_e(self, interaction: discord.Interaction, voice: str | None = None):
+        selected, error = _resolve_voice(voice)
+        if error:
+            return await interaction.response.send_message(error, ephemeral=True)
         await interaction.response.send_message(
-            f"Hear ye, hear ye, for this is the word of our lord.\nUsing voice: {VOICE_NAME}",
+            f"Hear ye, hear ye, for this is the word of our lord.\nUsing voice: {selected}",
             ephemeral=True,
         )
         async with interaction.channel.typing():
             text = getYee()
-            source = await _tts_source(interaction, text)
+            source = await _tts_source(interaction, text, selected)
         if source is None:
             return
         await send_chunked_message(interaction.channel, text)
         await self.speak_praise(interaction, source)
 
     @app_commands.command(name="yeee_e", description="The sacred progenitor scripture.")
-    async def yeee_e(self, interaction: discord.Interaction):
+    @app_commands.describe(voice=VOICE_ARG_HELP)
+    @app_commands.autocomplete(voice=_voice_autocomplete)
+    async def yeee_e(self, interaction: discord.Interaction, voice: str | None = None):
+        selected, error = _resolve_voice(voice)
+        if error:
+            return await interaction.response.send_message(error, ephemeral=True)
+        note = f"\nUsing voice: `{selected}`" if voice else ""
         await interaction.response.send_message(
-            "Open your ears for the sacred progenitor scripture.", ephemeral=True
+            f"Open your ears for the sacred progenitor scripture.{note}", ephemeral=True
         )
         async with interaction.channel.typing():
             text = getYeee()
-            source = await _tts_source(interaction, text)
+            source = await _tts_source(interaction, text, selected)
         if source is None:
             return
         await send_chunked_message(interaction.channel, text)
         await self.speak_praise(interaction, source)
 
     @app_commands.command(name="bee_e", description="Say your dumb shit via Piper TTS.")
-    async def bee_e(self, interaction: discord.Interaction, text: str):
+    @app_commands.describe(voice=VOICE_ARG_HELP)
+    @app_commands.autocomplete(voice=_voice_autocomplete)
+    async def bee_e(self, interaction: discord.Interaction, text: str, voice: str | None = None):
+        selected, error = _resolve_voice(voice)
+        if error:
+            return await interaction.response.send_message(error, ephemeral=True)
+        note = f"\nUsing voice: `{selected}`" if voice else ""
         await interaction.response.send_message(
-            "Fine, I guess I'll say your dumb shit.", ephemeral=True
+            f"Fine, I guess I'll say your dumb shit.{note}", ephemeral=True
         )
         async with interaction.channel.typing():
-            source = await _tts_source(interaction, text)
+            source = await _tts_source(interaction, text, selected)
         if source is None:
             return
         await send_chunked_message(interaction.channel, text)

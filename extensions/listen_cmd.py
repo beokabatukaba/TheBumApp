@@ -24,6 +24,16 @@ PIPER_HOST    = os.getenv("PIPER_HOST",   "127.0.0.1")
 PIPER_PORT    = int(os.getenv("PIPER_PORT",  "10200"))
 PIPER_VOICE   = os.getenv("PIPER_VOICE", "en_US-PordanJetersonMoM2017-stg2-ep986-medium")
 
+# Directory the Piper container mounts as /data. Only voices found here are
+# offered, so a mistyped argument can never send the server off to download a
+# model or point it at an arbitrary path.
+PIPER_DATA_DIR = os.getenv("PIPER_DATA_DIR", "/home/christotron/project_GLaDOS/piper/data")
+
+VOICE_ARG_HELP = (
+    "Voice to speak with, from the piper data dir "
+    f"(default: {PIPER_VOICE})"
+)
+
 WHISPER_HOST  = os.getenv("WHISPER_HOST", "127.0.0.1")
 WHISPER_PORT  = int(os.getenv("WHISPER_PORT", "10300"))
 WHISPER_LANG  = os.getenv("WHISPER_LANG", "en")  # set to "" to auto-detect
@@ -133,6 +143,54 @@ def wav_to_discord_audio_source(wav_bytes: bytes) -> discord.FFmpegPCMAudio:
     buf = io.BytesIO(wav_bytes)
     buf.seek(0)
     return discord.FFmpegPCMAudio(buf, pipe=True)
+
+
+def _available_voices() -> list[tuple[str, float]]:
+    """(voice name, mtime) for every deployable voice, newest first."""
+    try:
+        voices = [
+            (path.name[: -len(".onnx")], path.stat().st_mtime)
+            for path in Path(PIPER_DATA_DIR).glob("*.onnx")
+            if Path(f"{path}.json").exists()
+        ]
+    except OSError:
+        return []
+    # Newest first: a freshly exported epoch is what you usually want to try.
+    return sorted(voices, key=lambda item: item[1], reverse=True)
+
+
+def _resolve_voice(requested: str | None) -> tuple[str | None, str | None]:
+    """Map a Discord-supplied voice argument onto a loadable voice name.
+
+    Returns (voice_name, error). No argument keeps the PIPER_VOICE default.
+    """
+    if not requested or not requested.strip():
+        return PIPER_VOICE, None
+
+    wanted = requested.strip()
+    for suffix in (".onnx.json", ".onnx"):
+        if wanted.lower().endswith(suffix):
+            wanted = wanted[: -len(suffix)]
+            break
+
+    names = [name for name, _ in _available_voices()]
+    for name in names:
+        if name.lower() == wanted.lower():
+            return name, None
+
+    listing = ", ".join(f"`{name}`" for name in names[:8]) or "no voices found in the data dir"
+    return None, f"No voice named `{requested.strip()}`. Available: {listing}"
+
+
+async def _voice_autocomplete(
+    interaction: discord.Interaction, current: str
+) -> list[app_commands.Choice[str]]:
+    needle = current.lower().strip()
+    return [
+        app_commands.Choice(name=name, value=name)
+        for name, _ in _available_voices()
+        if needle in name.lower()
+    ][:25]
 
 
 _THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
@@ -289,6 +347,8 @@ class Listen_Commands(commands.Cog):
         self.voice_client: voice_recv.VoiceRecvClient | None = None
         self.sink: ConversationSink | None = None
         self._text_channel: discord.TextChannel | None = None
+        # Voice chosen for the current /listen session (None = PIPER_VOICE).
+        self._session_voice: str | None = None
         self._histories: dict[int, list] = defaultdict(
             lambda: [{"role": "system", "content": SYSTEM_PROMPT}]
         )
@@ -404,7 +464,7 @@ class Listen_Commands(commands.Cog):
                         reply,
                         host=PIPER_HOST,
                         port=PIPER_PORT,
-                        voice=PIPER_VOICE,
+                        voice=self._session_voice or PIPER_VOICE,
                     ),
                     timeout=WYOMING_TIMEOUT,
                 )
@@ -461,14 +521,28 @@ class Listen_Commands(commands.Cog):
     @app_commands.describe(
         target="Only listen to this user (leave blank to listen to everyone)",
         announce="Speak an announcement when Christotron starts listening (default: True)",
+        voice=VOICE_ARG_HELP,
     )
+    @app_commands.autocomplete(voice=_voice_autocomplete)
     async def listen(
         self,
         interaction: discord.Interaction,
         target: discord.Member | None = None,
         announce: bool = True,
+        voice: str | None = None,
     ) -> None:
-        await interaction.response.send_message("Lend me thine ears, for I am LISTENING.", ephemeral=True)
+        selected, error = _resolve_voice(voice)
+        if error:
+            await interaction.response.send_message(error, ephemeral=True)
+            return
+
+        # Applies to the announcement and to every reply in this session.
+        self._session_voice = selected
+
+        await interaction.response.send_message(
+            f"Lend me thine ears, for I am LISTENING.\nUsing voice: `{selected}`",
+            ephemeral=True,
+        )
 
         vc = await self._join_channel(interaction)
         if vc is None:
@@ -514,7 +588,7 @@ class Listen_Commands(commands.Cog):
                     announcement,
                     host=PIPER_HOST,
                     port=PIPER_PORT,
-                    voice=PIPER_VOICE,
+                    voice=selected,
                 )
                 vc.play(wav_to_discord_audio_source(wav_out))
             except Exception as e:
