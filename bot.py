@@ -35,7 +35,12 @@ client = MyClient(intents=intents)
 async def sync(interaction: discord.Interaction) -> None:
     logging.info("Syncing")
     await interaction.response.send_message('Syncing', ephemeral=True)
-    synced = await client.tree.sync()
+    # Commands are registered GUILD-scoped (client.setup_hook syncs MY_GUILD), and a
+    # guild-scoped command shadows the global one of the same name. A bare
+    # tree.sync() pushes only global copies, so the guild keeps showing the stale
+    # options — copy + sync to the guild instead.
+    client.tree.copy_global_to(guild=MY_GUILD)
+    synced = await client.tree.sync(guild=MY_GUILD)
     logging.info(f"Synced {len(synced)} commands")
     await interaction.channel.send(f"Synced {len(synced)} commands")
 
