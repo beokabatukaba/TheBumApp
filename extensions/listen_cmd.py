@@ -14,7 +14,14 @@ from discord.ext import commands
 from discord.ext import voice_recv
 from discord.opus import Decoder as OpusDecoder
 
-from wyoming_client import wyoming_tts, wyoming_stt
+from wyoming_client import wyoming_stt
+from tts_backends import (
+    available_voices,
+    resolve_voice,
+    synthesize_wav,
+    voice_label,
+    voice_timeout,
+)
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -30,7 +37,7 @@ PIPER_VOICE   = os.getenv("PIPER_VOICE", "en_US-PordanJetersonMoM2017-stg2-ep986
 PIPER_DATA_DIR = os.getenv("PIPER_DATA_DIR", "/home/christotron/project_GLaDOS/piper/data")
 
 VOICE_ARG_HELP = (
-    "Voice to speak with, from the piper data dir "
+    "Voice to speak with: a Piper voice from the data dir or a qwen3-* voice "
     f"(default: {PIPER_VOICE})"
 )
 
@@ -146,17 +153,8 @@ def wav_to_discord_audio_source(wav_bytes: bytes) -> discord.FFmpegPCMAudio:
 
 
 def _available_voices() -> list[tuple[str, float]]:
-    """(voice name, mtime) for every deployable voice, newest first."""
-    try:
-        voices = [
-            (path.name[: -len(".onnx")], path.stat().st_mtime)
-            for path in Path(PIPER_DATA_DIR).glob("*.onnx")
-            if Path(f"{path}.json").exists()
-        ]
-    except OSError:
-        return []
-    # Newest first: a freshly exported epoch is what you usually want to try.
-    return sorted(voices, key=lambda item: item[1], reverse=True)
+    """(voice name, mtime) for every deployable voice, Qwen3 first, then Piper newest first."""
+    return available_voices()
 
 
 def _resolve_voice(requested: str | None) -> tuple[str | None, str | None]:
@@ -164,22 +162,7 @@ def _resolve_voice(requested: str | None) -> tuple[str | None, str | None]:
 
     Returns (voice_name, error). No argument keeps the PIPER_VOICE default.
     """
-    if not requested or not requested.strip():
-        return PIPER_VOICE, None
-
-    wanted = requested.strip()
-    for suffix in (".onnx.json", ".onnx"):
-        if wanted.lower().endswith(suffix):
-            wanted = wanted[: -len(suffix)]
-            break
-
-    names = [name for name, _ in _available_voices()]
-    for name in names:
-        if name.lower() == wanted.lower():
-            return name, None
-
-    listing = ", ".join(f"`{name}`" for name in names[:8]) or "no voices found in the data dir"
-    return None, f"No voice named `{requested.strip()}`. Available: {listing}"
+    return resolve_voice(requested, PIPER_VOICE)
 
 
 async def _voice_autocomplete(
@@ -187,7 +170,7 @@ async def _voice_autocomplete(
 ) -> list[app_commands.Choice[str]]:
     needle = current.lower().strip()
     return [
-        app_commands.Choice(name=name, value=name)
+        app_commands.Choice(name=voice_label(name), value=name)
         for name, _ in _available_voices()
         if needle in name.lower()
     ][:25]
@@ -457,16 +440,13 @@ class Listen_Commands(commands.Cog):
             if self._text_channel:
                 await self._text_channel.send(f"🤖 **Christotron**: {reply}")
 
-            # 3. Synthesise via Wyoming Piper
+            # 3. Synthesise via the selected TTS backend (Piper or Qwen3-TTS)
+            selected_voice = self._session_voice or PIPER_VOICE
+            tts_timeout = voice_timeout(selected_voice, WYOMING_TIMEOUT)
             try:
                 wav_out = await asyncio.wait_for(
-                    wyoming_tts(
-                        reply,
-                        host=PIPER_HOST,
-                        port=PIPER_PORT,
-                        voice=self._session_voice or PIPER_VOICE,
-                    ),
-                    timeout=WYOMING_TIMEOUT,
+                    synthesize_wav(reply, selected_voice),
+                    timeout=tts_timeout,
                 )
             except Exception as e:
                 logging.error(f"[listen_cmd] TTS failed: {e}")
@@ -584,11 +564,9 @@ class Listen_Commands(commands.Cog):
                 f"I am listening{f', {target.display_name}' if target else ''}. Speak."
             )
             try:
-                wav_out = await wyoming_tts(
-                    announcement,
-                    host=PIPER_HOST,
-                    port=PIPER_PORT,
-                    voice=selected,
+                wav_out = await asyncio.wait_for(
+                    synthesize_wav(announcement, selected or PIPER_VOICE),
+                    timeout=voice_timeout(selected, WYOMING_TIMEOUT),
                 )
                 vc.play(wav_to_discord_audio_source(wav_out))
             except Exception as e:
