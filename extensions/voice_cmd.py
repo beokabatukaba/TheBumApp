@@ -280,6 +280,13 @@ class Voice_Commands(commands.Cog):
     @app_commands.command(name="yeestop", description="Stop playback and disconnect.")
     async def yeestop(self, interaction: discord.Interaction):
         await interaction.response.send_message("Aww :(.", ephemeral=True)
-        if interaction.client.voice_clients:
-            logging.info("Discovered existing voice client. Stopping.")
-            interaction.client.voice_clients[0].stop()
+        voice_clients = list(interaction.client.voice_clients)
+        logging.info("yeestop requested: %d voice client(s)", len(voice_clients))
+        for vc in voice_clients:
+            try:
+                if getattr(vc, "is_playing", lambda: False)():
+                    vc.stop()
+                if getattr(vc, "is_connected", lambda: False)():
+                    await vc.disconnect(force=True)
+            except Exception as exc:
+                logging.warning("yeestop failed on %s: %s", getattr(vc, "channel", vc), exc)
