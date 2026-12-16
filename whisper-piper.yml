@@ -53,7 +53,7 @@ services:
                     count: all
                     capabilities:
                         - gpu
-    command: --voice en_US-PordanJetersonMoM2017-ep595-medium --use-cuda #--debug
+    command: --voice en_US-PordanJetersonMoM2017-stg2-ep986-medium --use-cuda #--debug
     restart: unless-stopped
 
   # piper:

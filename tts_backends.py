@@ -1,8 +1,10 @@
 """TTS backend routing for TheBumApp.
 
 Piper voices are served by the Wyoming piper container (default :10200).
-Qwen3-TTS voices are served by the local audio.cpp server (default :10400)
-and are selected by voice names with the ``qwen3-`` prefix.
+Qwen3-TTS voices are served by the local audio.cpp server on christotron
+(default :10400, systemd user unit qwen-tts.service) and are selected by
+voice names with the ``qwen3-`` prefix. Both Qwen voices are zero-shot clones
+whose reference WAV + transcript live in ~/qwen3tts/server.json.
 """
 
 import asyncio
@@ -19,28 +21,15 @@ PIPER_PORT = int(os.getenv("PIPER_PORT", "10200"))
 PIPER_DATA_DIR = os.getenv("PIPER_DATA_DIR", "/home/christotron/project_GLaDOS/piper/data")
 
 QWEN_TTS_URL = os.getenv("QWEN_TTS_URL", "http://127.0.0.1:10400").rstrip("/")
-QWEN_TTS_MODEL = os.getenv("QWEN_TTS_MODEL", "qwen3-custom")
+QWEN_TTS_MODEL = os.getenv("QWEN_TTS_MODEL", "qwen3-base")
 QWEN_TTS_TIMEOUT = float(os.getenv("QWEN_TTS_TIMEOUT", "300"))
 
-# Voice name shown to Discord -> preset alias configured in qwen3tts/server.json
+# Voice name shown to Discord -> preset alias configured in ~/qwen3tts/server.json.
+# Both presets are zero-shot clones on the Qwen3-TTS 1.7B Base model, served
+# locally on christotron's GTX 1080 Ti.
 QWEN_VOICES = {
-    # Zizek voices, served by the desktop qwen-tts server via the ssh tunnel
-    # (qwen-tts-tunnel.service on christotron -> desktop 127.0.0.1:10400).
-    "qwen3-zizek": "zizek",              # zero-shot clone, 20 s reference (preferred)
-    "qwen3-zizek-ref10": "zizek-ref10",  # zero-shot clone, 10 s reference
-    "qwen3-zizek-ref8": "zizek-ref8",    # zero-shot clone, old 8 s reference
-    "qwen3-zizek-e4": "zizek-e4",        # SFT checkpoint epoch 4
-    "qwen3-zizek-e6": "zizek-e6",        # SFT checkpoint epoch 6
-    # Built-in CustomVoice speakers (need the local audio.cpp server on :10400).
-    "qwen3-vivian": "vivian",
-    "qwen3-ryan": "ryan",
-    "qwen3-serena": "serena",
-    "qwen3-aiden": "aiden",
-    "qwen3-dylan": "dylan",
-    "qwen3-eric": "eric",
-    "qwen3-ono_anna": "ono_anna",
-    "qwen3-sohee": "sohee",
-    "qwen3-uncle_fu": "uncle_fu",
+    "qwen3-zizek": "zizek",    # 20 s Zizek reference
+    "qwen3-pordan": "pordan",  # 16 s Pordan Jeterson reference
 }
 
 

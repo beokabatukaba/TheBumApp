@@ -35,7 +35,7 @@ from tts_backends import (
 
 PIPER_HOST    = os.getenv("PIPER_HOST",   "127.0.0.1")
 PIPER_PORT    = int(os.getenv("PIPER_PORT",  "10200"))
-PIPER_VOICE   = os.getenv("PIPER_VOICE", "en_US-PordanJetersonMoM2017-stg2-ep986-medium")
+PIPER_VOICE   = os.getenv("PIPER_VOICE", "qwen3-pordan")
 
 # Directory the Piper container mounts as /data. Only voices found here are
 # offered, so a mistyped argument can never send the server off to download a
