@@ -9,6 +9,12 @@ from discord import app_commands
 
 from utils import getShem, getShemm, getYee, getYeee, send_chunked_message
 from resources.constants import *
+# bot.py only watches extensions/, not tts_backends.py, so reload it here to pick
+# up voice-list / backend-URL edits on an extension reload (the watcher re-runs
+# this file whenever it changes).
+import importlib
+import tts_backends
+importlib.reload(tts_backends)
 from tts_backends import (
     available_voices,
     resolve_voice,

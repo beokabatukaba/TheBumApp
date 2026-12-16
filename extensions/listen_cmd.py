@@ -15,6 +15,12 @@ from discord.ext import voice_recv
 from discord.opus import Decoder as OpusDecoder
 
 from wyoming_client import wyoming_stt
+# bot.py only watches extensions/, not tts_backends.py, so reload it here to pick
+# up voice-list / backend-URL edits on an extension reload (the watcher re-runs
+# this file whenever it changes).
+import importlib
+import tts_backends
+importlib.reload(tts_backends)
 from tts_backends import (
     available_voices,
     resolve_voice,
