@@ -28,8 +28,14 @@ QWEN_TTS_TIMEOUT = float(os.getenv("QWEN_TTS_TIMEOUT", "300"))
 # Both presets are zero-shot clones on the Qwen3-TTS 1.7B Base model, served
 # locally on christotron's GTX 1080 Ti.
 QWEN_VOICES = {
-    "qwen3-zizek": "zizek",    # 20 s Zizek reference
-    "qwen3-pordan": "pordan",  # 16 s Pordan Jeterson reference
+    "qwen3-zizek": "zizek",    # 20 s Zizek reference (Base zero-shot clone)
+    "qwen3-pordan": "pordan",  # 16 s Pordan Jeterson reference (Base zero-shot clone)
+    "qwen3-zizek-e4": "zizek", # Zizek Qwen SFT checkpoint epoch 4 (custom_voice)
+}
+
+# Voices served by a non-default model id in ~/qwen3tts/server.json.
+QWEN_VOICE_MODELS = {
+    "qwen3-zizek-e4": "qwen3-zizek-e4",
 }
 
 
@@ -88,7 +94,7 @@ def resolve_voice(requested: str | None, default_voice: str) -> tuple[str | None
 def _qwen_request(text: str, voice: str) -> bytes:
     payload = json.dumps(
         {
-            "model": QWEN_TTS_MODEL,
+            "model": QWEN_VOICE_MODELS.get(voice, QWEN_TTS_MODEL),
             "input": text,
             "voice": QWEN_VOICES[voice],
         }
